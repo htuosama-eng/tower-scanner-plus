@@ -55,6 +55,13 @@ class CallAutomationService : Service() {
     private var lastCallEndedMs = 0L
     private var dialing = false
 
+    // ---------- المكالمة المجدولة (v1.7) ----------
+    private var scheduledCallMode = false
+    private var scheduledDone = false
+    private var schedCallPlaced = false
+    private var schedTriggerMs = 0L
+    private var schedAttempted = false
+
     private val pollRunnable = object : Runnable {
         override fun run() {
             refreshServingCell()
@@ -71,6 +78,7 @@ class CallAutomationService : Service() {
                 setStatus(getString(R.string.auto_call_failed))
             }
             evaluateGate()
+            evaluateScheduledCall()
             handler.postDelayed(this, POLL_MS)
         }
     }
@@ -87,6 +95,16 @@ class CallAutomationService : Service() {
         isAcceptedIncoming = false
         isManagedCall = false
         lastCallEndedMs = System.currentTimeMillis()
+        if (scheduledCallMode) {
+            if (schedCallPlaced) {
+                // المكالمة المجدولة انتهت: فعّل وضع الطيران وأوقف الخدمة (لا إعادة اتصال).
+                finishScheduledCall()
+            }
+            // إن لم تكن المكالمة المجدولة قد بدأت بعد (مكالمة عادية انتهت
+            // أثناء الانتظار): لا تعيد الاتصال، ودع evaluateScheduledCall
+            // يقرر في الاستطلاع التالي.
+            return@Runnable
+        }
         if (!singleCallMode && prefs.automationEnabled && prefs.autoRepeat) {
             scheduleRedial()
         } else if (singleCallMode && !prefs.automationEnabled) {
@@ -134,11 +152,15 @@ class CallAutomationService : Service() {
                     // (مثل اتصال يدوي بالرقم المحفوظ): تنتهي بعد المدة المحددة
                     // ثم يعاد الاتصال تلقائياً.
                     val managed = isOurOutgoingCall || isAcceptedIncoming ||
-                        (prefs.automationEnabled && onPinnedTower())
+                        (prefs.automationEnabled && onPinnedTower()) || scheduledCallMode
                     dialing = false
                     if (managed) {
                         isManagedCall = true
-                        val seconds = if (isAcceptedIncoming) prefs.inDurationSec else prefs.outDurationSec
+                        val seconds = when {
+                            scheduledCallMode -> prefs.schedDurationSec
+                            isAcceptedIncoming -> prefs.inDurationSec
+                            else -> prefs.outDurationSec
+                        }
                         handler.removeCallbacks(endCallRunnable)
                         handler.postDelayed(endCallRunnable, seconds * 1000L)
                         setStatus("مكالمة جارية — ستنتهي بعد $seconds ثانية")
@@ -155,7 +177,10 @@ class CallAutomationService : Service() {
                         isAcceptedIncoming = false
                         isManagedCall = false
                         lastCallEndedMs = System.currentTimeMillis()
-                        if (wasOurs && !singleCallMode && prefs.automationEnabled && prefs.autoRepeat) {
+                        if (scheduledCallMode && schedCallPlaced && !scheduledDone) {
+                            // انتهت المكالمة المجدولة (أُجيبت أو لم تُجب): وضع الطيران ثم إيقاف.
+                            finishScheduledCall()
+                        } else if (wasOurs && !singleCallMode && prefs.automationEnabled && prefs.autoRepeat) {
                             scheduleRedial()
                         } else if (singleCallMode && !prefs.automationEnabled) {
                             stopSelf()
@@ -204,6 +229,18 @@ class CallAutomationService : Service() {
                 if (!placeOutgoingCall()) {
                     singleCallMode = false
                 }
+            }
+            ACTION_SCHEDULED_CALL -> {
+                // تشغيل مجدول (v1.7): اتصال واحد على البرج المثبّت لمدة محددة،
+                // ثم وضع الطيران. القرار الفعلي يتم في evaluateScheduledCall
+                // بعد أن تستقر قراءة الخلايا (بضع ثوانٍ).
+                scheduledCallMode = true
+                scheduledDone = false
+                schedCallPlaced = false
+                schedAttempted = false
+                schedTriggerMs = System.currentTimeMillis()
+                refreshServingCell()
+                setStatus(getString(R.string.sched_triggered))
             }
             else -> {
                 singleCallMode = false
@@ -308,6 +345,8 @@ class CallAutomationService : Service() {
     private fun evaluateGate() {
         if (!prefs.automationEnabled || !prefs.autoRepeat) return
         if (singleCallMode) return
+        // أثناء انتظار المكالمة المجدولة، لا تسبقها مكالمة عادية.
+        if (scheduledCallMode && !schedCallPlaced) return
         if (callState != TelephonyManager.CALL_STATE_IDLE) return
         if (dialing) return
         if (System.currentTimeMillis() < prefs.dialBlockedUntilMs) return
@@ -316,6 +355,102 @@ class CallAutomationService : Service() {
         if (now - lastDialAttemptMs < 5000L) return
         if (now - lastCallEndedMs < 3000L && lastCallEndedMs != 0L) return
         placeOutgoingCall()
+    }
+
+    // ---------- المكالمة المجدولة (v1.7) ----------
+
+    /**
+     * قرار المكالمة المجدولة: يُستدعى كل ثانية من حلقة الاستطلاع.
+     * ينتظر 6 ثوانٍ بعد التشغيل حتى تستقر قراءة الخلايا، ثم:
+     * - إن كان الرقم والبرج محفوظين والهاتف على البرج المثبّت: يتصل مرة واحدة.
+     * - وإلا: يتخطى تشغيل اليوم (بلا وضع طيران) ويسجّل السبب ويوقف الخدمة.
+     */
+    private fun evaluateScheduledCall() {
+        if (!scheduledCallMode || scheduledDone || schedAttempted) return
+        if (callState != TelephonyManager.CALL_STATE_IDLE || dialing) return
+        if (System.currentTimeMillis() - schedTriggerMs < 6000L) return
+        schedAttempted = true
+        val number = prefs.number.trim()
+        if (number.isEmpty() || prefs.pinnedTowerKey.isNullOrEmpty()) {
+            prefs.schedLastResult = getString(R.string.sched_no_number_or_tower)
+            setStatus(getString(R.string.sched_no_number_or_tower))
+            scheduledDone = true
+            stopSelf()
+            return
+        }
+        if (!onPinnedTower()) {
+            prefs.schedLastResult = getString(R.string.sched_skipped_tower)
+            setStatus(getString(R.string.sched_skipped_tower))
+            scheduledDone = true
+            stopSelf()
+            return
+        }
+        if (placeOutgoingCall()) {
+            schedCallPlaced = true
+            setStatus(getString(R.string.sched_calling))
+        } else {
+            prefs.schedLastResult = getString(R.string.auto_call_failed)
+            setStatus(getString(R.string.auto_call_failed))
+            scheduledDone = true
+            stopSelf()
+        }
+    }
+
+    /** نهاية المكالمة المجدولة: وضع الطيران ثم إيقاف الخدمة (مرة واحدة فقط). */
+    private fun finishScheduledCall() {
+        if (scheduledDone) return
+        scheduledDone = true
+        prefs.schedLastResult = getString(R.string.sched_done_airplane)
+        setStatus(getString(R.string.sched_done_airplane))
+        requestAirplaneMode()
+        handler.postDelayed({ stopSelf() }, 3000L)
+    }
+
+    /**
+     * تفعيل وضع الطيران:
+     * 1) محاولة مباشرة عبر إعدادات النظام (تنجح فقط إن مُنح الإذن الخاص).
+     * 2) عبر خدمة الوصول: تفتح لوحة الإعدادات السريعة وتضغط بلاطة الطيران.
+     * إن لم تكن خدمة الوصول مفعّلة، تُسجَّل رسالة تطلب تفعيلها يدوياً.
+     */
+    private fun requestAirplaneMode() {
+        if (isAirplaneModeOn()) {
+            prefs.lastAirplaneResult = "AIRPLANE:ok"
+            return
+        }
+        // محاولة مباشرة (تحتاج WRITE_SECURE_SETTINGS — نادراً ما تُمنح).
+        try {
+            android.provider.Settings.Global.putInt(
+                contentResolver,
+                android.provider.Settings.Global.AIRPLANE_MODE_ON, 1
+            )
+            sendBroadcast(Intent(Intent.ACTION_AIRPLANE_MODE_CHANGED).apply {
+                putExtra("state", true)
+            })
+            if (isAirplaneModeOn()) {
+                prefs.lastAirplaneResult = "AIRPLANE:ok"
+                return
+            }
+        } catch (_: Exception) {
+        }
+        // عبر خدمة الوصول.
+        if (CallPrefs.isAccessibilityEnabled(this)) {
+            prefs.setPending(CallPrefs.PENDING_AIRPLANE, 30000L)
+            CallAccessibilityService.instance?.kick()
+        } else {
+            prefs.lastAirplaneResult = "AIRPLANE:failed"
+            setStatus(getString(R.string.sched_need_accessibility))
+        }
+    }
+
+    private fun isAirplaneModeOn(): Boolean {
+        return try {
+            android.provider.Settings.Global.getInt(
+                contentResolver,
+                android.provider.Settings.Global.AIRPLANE_MODE_ON, 0
+            ) == 1
+        } catch (_: Exception) {
+            false
+        }
     }
 
     /** يوقظ خدمة الوصول لتبدأ حلقة محاولة ضغط الزر فوراً. */
@@ -472,6 +607,7 @@ class CallAutomationService : Service() {
     companion object {
         const val ACTION_STOP = "com.osama.towerscannerplus.STOP"
         const val ACTION_CALL_NOW = "com.osama.towerscannerplus.CALL_NOW"
+        const val ACTION_SCHEDULED_CALL = "com.osama.towerscannerplus.SCHEDULED_CALL"
         const val CHANNEL_ID = "call_auto"
         const val NOTIF_ID = 1001
         const val POLL_MS = 1000L

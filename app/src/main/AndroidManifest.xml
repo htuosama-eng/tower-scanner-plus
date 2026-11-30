@@ -11,6 +11,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- المكالمة المجدولة (v1.7): منبه دقيق + إعادة الجدولة بعد الإقلاع. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <uses-feature android:name="android.hardware.telephony" android:required="true" />
 
@@ -37,6 +40,16 @@
             android:name=".CallAutomationService"
             android:exported="false"
             android:foregroundServiceType="location|dataSync" />
+
+        <!-- المكالمة المجدولة (v1.7): يستقبل المنبّه اليومي وإقلاع الهاتف. -->
+        <receiver
+            android:name=".ScheduledCallReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="com.osama.towerscannerplus.SCHEDULED_CALL" />
+            </intent-filter>
+        </receiver>
 
         <!-- خدمة الوصول: تضغط أزرار تطبيق الهاتف (اتصال/إنهاء/رد) فيتم الاتصال
              من تطبيق الهاتف نفسه، دون إذن اتصال ودون تعيين تطبيق افتراضي. -->

@@ -83,4 +83,25 @@
     <string name="automation_running">الأتمتة تعمل في الخلفية</string>
     <string name="automation_stopped">الأتمتة متوقفة</string>
     <string name="need_answer_permission">امنح التطبيق إذن «الرد على المكالمات» من إعدادات التطبيق ← الأذونات (أو فعّل خدمة الوصول) ليتم الرد والفصل تلقائياً.</string>
+
+    <string name="sched_title">⏰ مكالمة مجدولة + وضع الطيران</string>
+    <string name="sched_hint">في الوقت المحدد كل يوم، يتصل التطبيق بالرقم المحفوظ — فقط إن كنت على البرج المثبّت — لمدة تحددها أنت، وبعد انتهاء المكالمة يفعّل وضع الطيران تلقائياً. تفعيل وضع الطيران يحتاج خدمة الوصول مفعّلة.</string>
+    <string name="sched_enable">تفعيل المكالمة المجدولة</string>
+    <string name="sched_time">وقت المكالمة</string>
+    <string name="sched_pick_time">اختيار الوقت</string>
+    <string name="sched_duration">مدة المكالمة المجدولة بعد الرد (ثواني)</string>
+    <string name="sched_save">حفظ المكالمة المجدولة</string>
+    <string name="sched_saved">تم حفظ المكالمة المجدولة</string>
+    <string name="sched_next">المكالمة القادمة</string>
+    <string name="sched_no_next">المكالمة المجدولة غير مفعّلة</string>
+    <string name="sched_last">آخر تشغيل مجدول</string>
+    <string name="sched_triggered">حان وقت المكالمة المجدولة — جارٍ التحقق من البرج…</string>
+    <string name="sched_calling">المكالمة المجدولة جارية…</string>
+    <string name="sched_skipped_tower">تم تخطي المكالمة المجدولة: لست على البرج المثبّت</string>
+    <string name="sched_no_number_or_tower">المكالمة المجدولة تحتاج رقماً محفوظاً وبرجاً مثبّتاً</string>
+    <string name="sched_done_airplane">انتهت المكالمة المجدولة — تم تفعيل وضع الطيران</string>
+    <string name="sched_need_accessibility">انتهت المكالمة المجدولة — فعّل خدمة الوصول ليتم تفعيل وضع الطيران تلقائياً</string>
+    <string name="sched_airplane_failed">تعذّر تفعيل وضع الطيران تلقائياً — فعّله يدوياً من لوحة الإعدادات السريعة</string>
+    <string name="sched_exact_alarm">لضبط الوقت بدقة اسمح للتطبيق بالمنبهات الدقيقة: ستفتح شاشة إعدادات — فعّل «السماح بضبط المنبهات والتذكيرات» ثم عُد واحفظ من جديد.</string>
+    <string name="sched_need_time">اختر وقت المكالمة أولاً</string>
 </resources>

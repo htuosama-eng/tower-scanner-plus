@@ -68,6 +68,38 @@ class CallPrefs(context: Context) {
         get() = prefs.getBoolean(KEY_REPEAT, true)
         set(v) { prefs.edit().putBoolean(KEY_REPEAT, v).apply() }
 
+    // ---------- المكالمة المجدولة + وضع الطيران (v1.7) ----------
+
+    /** تفعيل المكالمة المجدولة اليومية. */
+    var schedEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SCHED_ENABLED, false)
+        set(v) { prefs.edit().putBoolean(KEY_SCHED_ENABLED, v).apply() }
+
+    /** ساعة المكالمة المجدولة (0-23). */
+    var schedHour: Int
+        get() = prefs.getInt(KEY_SCHED_HOUR, 2).coerceIn(0, 23)
+        set(v) { prefs.edit().putInt(KEY_SCHED_HOUR, v.coerceIn(0, 23)).apply() }
+
+    /** دقيقة المكالمة المجدولة (0-59). */
+    var schedMinute: Int
+        get() = prefs.getInt(KEY_SCHED_MINUTE, 0).coerceIn(0, 59)
+        set(v) { prefs.edit().putInt(KEY_SCHED_MINUTE, v.coerceIn(0, 59)).apply() }
+
+    /** مدة المكالمة المجدولة بعد الرد، بالثواني. */
+    var schedDurationSec: Int
+        get() = prefs.getInt(KEY_SCHED_DURATION_SEC, 30).coerceIn(1, 3600)
+        set(v) { prefs.edit().putInt(KEY_SCHED_DURATION_SEC, v.coerceIn(1, 3600)).apply() }
+
+    /** نتيجة آخر تشغيل مجدول (للعرض في الإعدادات). */
+    var schedLastResult: String
+        get() = prefs.getString(KEY_SCHED_LAST_RESULT, "") ?: ""
+        set(v) { prefs.edit().putString(KEY_SCHED_LAST_RESULT, v).apply() }
+
+    /** نتيجة آخر محاولة تفعيل وضع الطيران (مثل "AIRPLANE:ok"). */
+    var lastAirplaneResult: String
+        get() = prefs.getString(KEY_LAST_AIRPLANE, "") ?: ""
+        set(v) { prefs.edit().putString(KEY_LAST_AIRPLANE, v).apply() }
+
     companion object {
         const val KEY_NUMBER = "number"
         const val KEY_OUT_SEC = "out_duration_sec"
@@ -80,11 +112,18 @@ class CallPrefs(context: Context) {
         const val KEY_PENDING_UNTIL = "pending_until_ms"
         const val KEY_LAST_CLICK = "last_click_result"
         const val KEY_DIAL_BLOCKED_UNTIL = "dial_blocked_until_ms"
+        const val KEY_SCHED_ENABLED = "sched_enabled"
+        const val KEY_SCHED_HOUR = "sched_hour"
+        const val KEY_SCHED_MINUTE = "sched_minute"
+        const val KEY_SCHED_DURATION_SEC = "sched_duration_sec"
+        const val KEY_SCHED_LAST_RESULT = "sched_last_result"
+        const val KEY_LAST_AIRPLANE = "last_airplane_result"
 
         /** إجراءات خدمة الوصول المعلّقة. */
         const val PENDING_CALL = "CALL"
         const val PENDING_END = "END"
         const val PENDING_ANSWER = "ANSWER"
+        const val PENDING_AIRPLANE = "AIRPLANE"
 
         /** هل خدمة الوصول الخاصة بالتطبيق مفعّلة في إعدادات الهاتف؟ */
         fun isAccessibilityEnabled(context: Context): Boolean {

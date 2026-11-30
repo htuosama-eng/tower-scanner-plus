@@ -2,6 +2,7 @@ package com.osama.towerscannerplus
 
 import android.Manifest
 import android.app.AlertDialog
+import android.app.TimePickerDialog
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -31,6 +32,10 @@ class CallSettingsActivity : AppCompatActivity() {
     private lateinit var telephony: TelephonyManager
     private var updatingSwitch = false
     private var pendingAutomation = false
+
+    // وقت المكالمة المجدولة المختار في هذه الشاشة (يُحفظ عند الضغط على زر الحفظ).
+    private var schedHour = 2
+    private var schedMinute = 0
 
     private val statusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -139,12 +144,75 @@ class CallSettingsActivity : AppCompatActivity() {
             stopAutomationService()
             findViewById<TextView>(R.id.tvStatus).text = getString(R.string.automation_stopped)
         }
+
+        // ---------- المكالمة المجدولة + وضع الطيران (v1.7) ----------
+        schedHour = prefs.schedHour
+        schedMinute = prefs.schedMinute
+        findViewById<EditText>(R.id.etSchedDuration).setText(prefs.schedDurationSec.toString())
+
+        findViewById<Button>(R.id.btnSchedTime).setOnClickListener {
+            val dialog = TimePickerDialog(
+                this,
+                { _, hour, minute ->
+                    schedHour = hour
+                    schedMinute = minute
+                    refreshSchedTimeText()
+                },
+                schedHour, schedMinute, true
+            )
+            dialog.show()
+        }
+
+        findViewById<Switch>(R.id.swSched).setOnCheckedChangeListener { _, checked ->
+            if (updatingSwitch) return@setOnCheckedChangeListener
+            if (!checked) {
+                prefs.schedEnabled = false
+                ScheduledCallScheduler.cancel(this)
+                refreshSchedUi()
+                Toast.makeText(this, getString(R.string.sched_no_next), Toast.LENGTH_SHORT).show()
+            } else {
+                // التفعيل يحتاج حفظاً أولاً (وقت + مدة).
+                updatingSwitch = true
+                findViewById<Switch>(R.id.swSched).isChecked = false
+                updatingSwitch = false
+                Toast.makeText(this, getString(R.string.sched_save), Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        findViewById<Button>(R.id.btnSaveSched).setOnClickListener {
+            val duration = findViewById<EditText>(R.id.etSchedDuration).text.toString().toIntOrNull()
+            if (duration == null || duration <= 0) {
+                Toast.makeText(this, "أدخل عدد ثوانٍ صحيحاً أكبر من صفر", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            prefs.schedHour = schedHour
+            prefs.schedMinute = schedMinute
+            prefs.schedDurationSec = duration
+            prefs.schedEnabled = true
+            ScheduledCallScheduler.schedule(this)
+            updatingSwitch = true
+            findViewById<Switch>(R.id.swSched).isChecked = true
+            updatingSwitch = false
+            refreshSchedUi()
+            Toast.makeText(this, getString(R.string.sched_saved), Toast.LENGTH_SHORT).show()
+            // المنبه الدقيق (أندرويد 12+): إن لم يكن مسموحاً، افتح شاشته للسماح.
+            if (!ScheduledCallScheduler.canScheduleExact(this)) {
+                Toast.makeText(this, getString(R.string.sched_exact_alarm), Toast.LENGTH_LONG).show()
+                try {
+                    val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                    intent.data = Uri.parse("package:$packageName")
+                    startActivity(intent)
+                } catch (_: Exception) {
+                }
+            }
+        }
     }
 
     override fun onResume() {
         super.onResume()
         refreshPinnedText()
         refreshAccessibilityText()
+        refreshSchedUi()
         updatingSwitch = true
         findViewById<Switch>(R.id.swAutomation).isChecked = prefs.automationEnabled
         findViewById<Switch>(R.id.swRepeat).isChecked = prefs.autoRepeat
@@ -183,6 +251,30 @@ class CallSettingsActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.tvPinnedTower).text =
             if (label.isNullOrEmpty()) getString(R.string.no_pinned_tower)
             else "${getString(R.string.pinned_tower)}: $label"
+    }
+
+    // ---------- المكالمة المجدولة (v1.7) ----------
+
+    private fun refreshSchedTimeText() {
+        val hh = String.format("%02d", schedHour)
+        val mm = String.format("%02d", schedMinute)
+        findViewById<TextView>(R.id.tvSchedTime).text = "$hh:$mm"
+    }
+
+    private fun refreshSchedUi() {
+        refreshSchedTimeText()
+        updatingSwitch = true
+        findViewById<Switch>(R.id.swSched).isChecked = prefs.schedEnabled
+        updatingSwitch = false
+        findViewById<TextView>(R.id.tvSchedNext).text =
+            if (prefs.schedEnabled) {
+                "${getString(R.string.sched_next)}: ${ScheduledCallScheduler.describeNext(this)}"
+            } else {
+                getString(R.string.sched_no_next)
+            }
+        val last = prefs.schedLastResult
+        findViewById<TextView>(R.id.tvSchedLast).text =
+            if (last.isNotEmpty()) "${getString(R.string.sched_last)}: $last" else ""
     }
 
     private fun refreshAccessibilityText() {

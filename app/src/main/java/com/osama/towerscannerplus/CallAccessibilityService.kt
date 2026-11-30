@@ -20,6 +20,10 @@ class CallAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private var loopRunning = false
 
+    // ---------- وضع الطيران (v1.7): آلة حالات صغيرة ----------
+    private var airplaneStep = 0
+    private var airplaneStepMs = 0L
+
     private val retryRunnable = object : Runnable {
         override fun run() {
             loopRunning = false
@@ -29,6 +33,20 @@ class CallAccessibilityService : AccessibilityService() {
             if (System.currentTimeMillis() > prefs.pendingUntilMs) {
                 prefs.clearPending()
                 prefs.lastClickResult = "$action:failed"
+                if (action == CallPrefs.PENDING_AIRPLANE) {
+                    prefs.lastAirplaneResult = "AIRPLANE:failed"
+                    airplaneStep = 0
+                }
+                return
+            }
+            if (action == CallPrefs.PENDING_AIRPLANE) {
+                if (handleAirplaneStep(prefs)) {
+                    prefs.clearPending()
+                    airplaneStep = 0
+                    return
+                }
+                loopRunning = true
+                handler.postDelayed(this, 400L)
                 return
             }
             if (tryClick(action)) {
@@ -72,6 +90,129 @@ class CallAccessibilityService : AccessibilityService() {
         if (loopRunning) return
         loopRunning = true
         handler.post(retryRunnable)
+    }
+
+    // ---------- وضع الطيران (v1.7) ----------
+    //
+    // أندرويد يمنع التطبيقات العادية من تفعيل وضع الطيران مباشرة،
+    // لذلك تفتح خدمة الوصول لوحة الإعدادات السريعة وتضغط بلاطة الطيران.
+    // قراءة حالة وضع الطيران مسموحة لأي تطبيق، فنتحقق بها قبل الضغط
+    // وبعده حتى لا نضغط البلاطة وهي مفعّلة أصلاً (فيطفئها الضغط).
+
+    private fun isAirplaneModeOn(): Boolean {
+        return try {
+            android.provider.Settings.Global.getInt(
+                contentResolver,
+                android.provider.Settings.Global.AIRPLANE_MODE_ON, 0
+            ) == 1
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
+     * خطوة واحدة من آلة حالات وضع الطيران. تعيد true عند الانتهاء
+     * (نجاحاً أو فشلاً، مع تسجيل النتيجة)، وfalse للمتابعة بعد 400ms.
+     */
+    private fun handleAirplaneStep(prefs: CallPrefs): Boolean {
+        if (isAirplaneModeOn()) {
+            prefs.lastAirplaneResult = "AIRPLANE:ok"
+            prefs.lastClickResult = "AIRPLANE:ok"
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            return true
+        }
+        val now = System.currentTimeMillis()
+        when (airplaneStep) {
+            0 -> {
+                // افتح لوحة الإعدادات السريعة.
+                performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+                airplaneStep = 1
+                airplaneStepMs = now
+                return false
+            }
+            1 -> {
+                // انتظر ظهور اللوحة (حتى ثانيتين)، ثم ابحث عن بلاطة الطيران.
+                if (now - airplaneStepMs < 2000L) {
+                    val tile = findAirplaneTile()
+                    if (tile != null) {
+                        if (performClick(tile)) {
+                            airplaneStep = 2
+                            airplaneStepMs = now
+                        }
+                        return false
+                    }
+                    return false
+                }
+                val tile = findAirplaneTile()
+                if (tile != null && performClick(tile)) {
+                    airplaneStep = 2
+                    airplaneStepMs = now
+                    return false
+                }
+                // لم تظهر البلاطة: أعد فتح اللوحة مرة واحدة ثم استسلم.
+                performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+                airplaneStep = 3
+                airplaneStepMs = now
+                return false
+            }
+            2 -> {
+                // بعد الضغط: انتظر حتى ثانيتين وتحقق من الحالة.
+                if (isAirplaneModeOn()) {
+                    prefs.lastAirplaneResult = "AIRPLANE:ok"
+                    prefs.lastClickResult = "AIRPLANE:ok"
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                    return true
+                }
+                if (now - airplaneStepMs > 2000L) {
+                    prefs.lastAirplaneResult = "AIRPLANE:failed"
+                    prefs.lastClickResult = "AIRPLANE:failed"
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                    return true
+                }
+                return false
+            }
+            else -> {
+                // محاولة أخيرة: ابحث عن البلاطة مرة أخرى.
+                val tile = findAirplaneTile()
+                if (tile != null && performClick(tile)) {
+                    airplaneStep = 2
+                    airplaneStepMs = now
+                    return false
+                }
+                prefs.lastAirplaneResult = "AIRPLANE:failed"
+                prefs.lastClickResult = "AIRPLANE:failed"
+                performGlobalAction(GLOBAL_ACTION_BACK)
+                return true
+            }
+        }
+    }
+
+    /** ابحث في الشاشة الحالية عن بلاطة وضع الطيران (نص أو وصف). */
+    private fun findAirplaneTile(): AccessibilityNodeInfo? {
+        val root = rootInActiveWindow ?: return null
+        val stack = ArrayDeque<AccessibilityNodeInfo>()
+        stack.add(root)
+        while (stack.isNotEmpty()) {
+            val node = stack.removeFirst()
+            val text = node.text?.toString().orEmpty().lowercase()
+            val desc = node.contentDescription?.toString().orEmpty().lowercase()
+            val combined = "$text $desc"
+            val isTile = combined.contains("airplane") ||
+                combined.contains("flight mode") ||
+                combined.contains("طيران")
+            if (isTile && node.isVisibleToUser && node.isEnabled) {
+                var target: AccessibilityNodeInfo? = node
+                while (target != null && !target.isClickable) {
+                    target = target.parent
+                }
+                if (target != null) return target
+                return node
+            }
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let { stack.add(it) }
+            }
+        }
+        return null
     }
 
     private fun tryClick(action: String): Boolean {
