@@ -13,13 +13,11 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -38,11 +36,13 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0
-          name: TowerScanner + اتصال v1.0
+          name: TowerScanner + اتصال v1.7
           body: |
-            ماسح أبراج مع قسم اتصال:
-            - حفظ رقم والاتصال به لمدة بالثواني بعد الرد.
-            - تثبيت برج للاتصال عليه فقط، وفصل عند مغادرة البرج وإعادة اتصال عند العودة.
-            - إجابة واردة من الرقم نفسه بنفس شرط البرج.
-            ملاحظة: إنهاء المكالمات أو الرد عليها برمجياً يتطلب تعيين التطبيق كتطبيق الهاتف الافتراضي.
+            TowerScanner + اتصال v1.7
+
+            جديد: مكالمة مجدولة يومية + وضع الطيران.
+            في إعدادات الاتصال حدد وقتا ومدة بالثواني: يتصل التطبيق بالرقم المحفوظ على البرج المثبت في ذلك الوقت، وبعد انتهاء المكالمة يفعل وضع الطيران تلقائيا.
+            تفعيل وضع الطيران يحتاج خدمة الوصول مفعلة.
+
+            ملاحظة: كل بناء بمفتاح debug جديد — احذف النسخة القديمة قبل تثبيت هذه.
           files: app/build/outputs/apk/debug/app-debug.apk
