@@ -34,7 +34,9 @@ data class CellRow(
     val quality: String,
     val dbm: Int,
     /** مستوى قوة الإشارة من 0 إلى 4 لأشرطة العرض. */
-    val signalLevel: Int = 0
+    val signalLevel: Int = 0,
+    /** هل الخلية CDMA؟ (لأولوية عرض Base Station Id). */
+    val isCdma: Boolean = false
 )
 
 object CellInfoHelper {
@@ -155,7 +157,8 @@ object CellInfoHelper {
             bigIdValue = bigValue,
             quality = quality,
             dbm = dbm,
-            signalLevel = level
+            signalLevel = level,
+            isCdma = id is CellIdentityCdma
         )
     }
 
@@ -186,10 +189,11 @@ object CellInfoHelper {
         }
     }
 
-    /** ترتيب الخلايا: المتصلة أولاً ثم الأقوى إشارة. */
+    /** ترتيب الخلايا: المتصلة أولاً، ثم CDMA أولاً (أولوية Base Station Id)، ثم الأقوى إشارة. */
     fun sortCells(rows: List<CellRow>): List<CellRow> {
         return rows.sortedWith(
             compareByDescending<CellRow> { it.isServing }
+                .thenByDescending { it.isCdma }
                 .thenByDescending { it.dbm }
         )
     }

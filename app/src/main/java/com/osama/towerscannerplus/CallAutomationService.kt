@@ -61,6 +61,8 @@ class CallAutomationService : Service() {
     private var schedCallPlaced = false
     private var schedTriggerMs = 0L
     private var schedAttempted = false
+    /** نهاية نافذة المكالمة المجدولة الحالية (مللي ثانية) — v1.8. */
+    private var schedWindowEndMs = 0L
 
     private val pollRunnable = object : Runnable {
         override fun run() {
@@ -76,6 +78,12 @@ class CallAutomationService : Service() {
                 prefs.clearPending()
                 prefs.dialBlockedUntilMs = System.currentTimeMillis() + 15000L
                 setStatus(getString(R.string.auto_call_failed))
+                if (scheduledCallMode && !schedCallPlaced) {
+                    // المكالمة المجدولة لم تبدأ أصلاً: ألغِ تشغيل اليوم بدل إعادة المحاولة.
+                    prefs.schedLastResult = getString(R.string.auto_call_failed)
+                    scheduledDone = true
+                    handler.postDelayed({ stopSelf() }, 1000L)
+                }
             }
             evaluateGate()
             evaluateScheduledCall()
@@ -114,6 +122,7 @@ class CallAutomationService : Service() {
 
     private val redialRunnable = Runnable {
         dialing = false
+        if (scheduledCallMode) return@Runnable
         if (prefs.automationEnabled && prefs.autoRepeat && onPinnedTower() && callState == TelephonyManager.CALL_STATE_IDLE) {
             placeOutgoingCall()
         }
@@ -231,16 +240,22 @@ class CallAutomationService : Service() {
                 }
             }
             ACTION_SCHEDULED_CALL -> {
-                // تشغيل مجدول (v1.7): اتصال واحد على البرج المثبّت لمدة محددة،
-                // ثم وضع الطيران. القرار الفعلي يتم في evaluateScheduledCall
-                // بعد أن تستقر قراءة الخلايا (بضع ثوانٍ).
+                // تشغيل مجدول (v1.7: وقت واحد، v1.8: نافذة من–إلى): اتصال واحد
+                // على البرج المثبّت لمدة محددة عند الوصول إليه خلال النافذة،
+                // ثم وضع الطيران. القرار الفعلي يتم في evaluateScheduledCall.
                 scheduledCallMode = true
                 scheduledDone = false
                 schedCallPlaced = false
                 schedAttempted = false
                 schedTriggerMs = System.currentTimeMillis()
+                schedWindowEndMs = ScheduledCallScheduler.windowEndMillis(
+                    schedTriggerMs,
+                    prefs.schedFromHour, prefs.schedFromMinute,
+                    prefs.schedToHour, prefs.schedToMinute
+                )
                 refreshServingCell()
-                setStatus(getString(R.string.sched_triggered))
+                val endText = ScheduledCallScheduler.formatTime(schedWindowEndMs)
+                setStatus(getString(R.string.sched_waiting_tower, endText))
             }
             else -> {
                 singleCallMode = false
@@ -360,31 +375,37 @@ class CallAutomationService : Service() {
     // ---------- المكالمة المجدولة (v1.7) ----------
 
     /**
-     * قرار المكالمة المجدولة: يُستدعى كل ثانية من حلقة الاستطلاع.
-     * ينتظر 6 ثوانٍ بعد التشغيل حتى تستقر قراءة الخلايا، ثم:
-     * - إن كان الرقم والبرج محفوظين والهاتف على البرج المثبّت: يتصل مرة واحدة.
-     * - وإلا: يتخطى تشغيل اليوم (بلا وضع طيران) ويسجّل السبب ويوقف الخدمة.
+     * قرار المكالمة المجدولة (v1.8: نافذة من–إلى): يُستدعى كل ثانية من حلقة الاستطلاع.
+     * - يتحقق أولاً من وجود رقم وبرج محفوظين (بلا انتظار).
+     * - ينتظر 6 ثوانٍ بعد التشغيل حتى تستقر قراءة الخلايا.
+     * - خلال النافذة: إن كان الهاتف على البرج المثبّت يتصل مرة واحدة.
+     * - إن انتهت النافذة دون الوصول إلى البرج: يتخطى تشغيل اليوم
+     *   (بلا وضع طيران) ويسجّل السبب ويوقف الخدمة.
      */
     private fun evaluateScheduledCall() {
-        if (!scheduledCallMode || scheduledDone || schedAttempted) return
+        if (!scheduledCallMode || scheduledDone) return
         if (callState != TelephonyManager.CALL_STATE_IDLE || dialing) return
-        if (System.currentTimeMillis() - schedTriggerMs < 6000L) return
-        schedAttempted = true
-        val number = prefs.number.trim()
-        if (number.isEmpty() || prefs.pinnedTowerKey.isNullOrEmpty()) {
-            prefs.schedLastResult = getString(R.string.sched_no_number_or_tower)
-            setStatus(getString(R.string.sched_no_number_or_tower))
-            scheduledDone = true
-            stopSelf()
-            return
+        val now = System.currentTimeMillis()
+        if (!schedAttempted) {
+            schedAttempted = true
+            val number = prefs.number.trim()
+            if (number.isEmpty() || prefs.pinnedTowerKey.isNullOrEmpty()) {
+                prefs.schedLastResult = getString(R.string.sched_no_number_or_tower)
+                setStatus(getString(R.string.sched_no_number_or_tower))
+                scheduledDone = true
+                stopSelf()
+                return
+            }
         }
-        if (!onPinnedTower()) {
+        if (now >= schedWindowEndMs) {
             prefs.schedLastResult = getString(R.string.sched_skipped_tower)
             setStatus(getString(R.string.sched_skipped_tower))
             scheduledDone = true
             stopSelf()
             return
         }
+        if (now - schedTriggerMs < 6000L) return
+        if (!onPinnedTower()) return // ما زلنا داخل النافذة: ننتظر وصول البرج.
         if (placeOutgoingCall()) {
             schedCallPlaced = true
             setStatus(getString(R.string.sched_calling))

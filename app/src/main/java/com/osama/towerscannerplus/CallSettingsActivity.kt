@@ -33,9 +33,11 @@ class CallSettingsActivity : AppCompatActivity() {
     private var updatingSwitch = false
     private var pendingAutomation = false
 
-    // وقت المكالمة المجدولة المختار في هذه الشاشة (يُحفظ عند الضغط على زر الحفظ).
-    private var schedHour = 2
-    private var schedMinute = 0
+    // وقتا نافذة المكالمة المجدولة المختاران في هذه الشاشة (يُحفظان عند الضغط على زر الحفظ).
+    private var schedFromHour = 2
+    private var schedFromMinute = 0
+    private var schedToHour = 3
+    private var schedToMinute = 0
 
     private val statusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -145,20 +147,35 @@ class CallSettingsActivity : AppCompatActivity() {
             findViewById<TextView>(R.id.tvStatus).text = getString(R.string.automation_stopped)
         }
 
-        // ---------- المكالمة المجدولة + وضع الطيران (v1.7) ----------
-        schedHour = prefs.schedHour
-        schedMinute = prefs.schedMinute
+        // ---------- المكالمة المجدولة + وضع الطيران (v1.7: وقت واحد، v1.8: نافذة من–إلى) ----------
+        schedFromHour = prefs.schedFromHour
+        schedFromMinute = prefs.schedFromMinute
+        schedToHour = prefs.schedToHour
+        schedToMinute = prefs.schedToMinute
         findViewById<EditText>(R.id.etSchedDuration).setText(prefs.schedDurationSec.toString())
 
-        findViewById<Button>(R.id.btnSchedTime).setOnClickListener {
+        findViewById<Button>(R.id.btnSchedFrom).setOnClickListener {
             val dialog = TimePickerDialog(
                 this,
                 { _, hour, minute ->
-                    schedHour = hour
-                    schedMinute = minute
-                    refreshSchedTimeText()
+                    schedFromHour = hour
+                    schedFromMinute = minute
+                    refreshSchedTimesText()
                 },
-                schedHour, schedMinute, true
+                schedFromHour, schedFromMinute, true
+            )
+            dialog.show()
+        }
+
+        findViewById<Button>(R.id.btnSchedTo).setOnClickListener {
+            val dialog = TimePickerDialog(
+                this,
+                { _, hour, minute ->
+                    schedToHour = hour
+                    schedToMinute = minute
+                    refreshSchedTimesText()
+                },
+                schedToHour, schedToMinute, true
             )
             dialog.show()
         }
@@ -185,8 +202,10 @@ class CallSettingsActivity : AppCompatActivity() {
                 Toast.makeText(this, "أدخل عدد ثوانٍ صحيحاً أكبر من صفر", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            prefs.schedHour = schedHour
-            prefs.schedMinute = schedMinute
+            prefs.schedFromHour = schedFromHour
+            prefs.schedFromMinute = schedFromMinute
+            prefs.schedToHour = schedToHour
+            prefs.schedToMinute = schedToMinute
             prefs.schedDurationSec = duration
             prefs.schedEnabled = true
             ScheduledCallScheduler.schedule(this)
@@ -255,14 +274,15 @@ class CallSettingsActivity : AppCompatActivity() {
 
     // ---------- المكالمة المجدولة (v1.7) ----------
 
-    private fun refreshSchedTimeText() {
-        val hh = String.format("%02d", schedHour)
-        val mm = String.format("%02d", schedMinute)
-        findViewById<TextView>(R.id.tvSchedTime).text = "$hh:$mm"
+    private fun refreshSchedTimesText() {
+        findViewById<TextView>(R.id.tvSchedFrom).text =
+            String.format("%02d:%02d", schedFromHour, schedFromMinute)
+        findViewById<TextView>(R.id.tvSchedTo).text =
+            String.format("%02d:%02d", schedToHour, schedToMinute)
     }
 
     private fun refreshSchedUi() {
-        refreshSchedTimeText()
+        refreshSchedTimesText()
         updatingSwitch = true
         findViewById<Switch>(R.id.swSched).isChecked = prefs.schedEnabled
         updatingSwitch = false

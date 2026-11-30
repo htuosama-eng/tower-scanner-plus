@@ -8,9 +8,11 @@ import android.os.Build
 import java.util.Calendar
 
 /**
- * جدولة المكالمة اليومية المجدولة (v1.7).
+ * جدولة المكالمة اليومية المجدولة (v1.7: وقت واحد، v1.8: نافذة من–إلى).
  *
- * - منبّه دقيق يومي في الساعة والدقيقة المحفوظتين.
+ * - منبّه دقيق يومي عند بداية النافذة؛ خلال النافذة تراقب الخدمة البرج
+ *   المثبّت وتتصل عند الوصول إليه، فإن انتهت النافذة دون ذلك تتخطى اليوم.
+ * - النافذة قد تعبر منتصف الليل (مثلاً 22:00–02:00).
  * - عند الإقلاع (BOOT_COMPLETED) يعيد المستقبِل الجدولة تلقائياً.
  * - إن لم يسمح النظام بالمنبهات الدقيقة (أندرويد 12+) يستخدم منبهاً
  *   غير دقيق قد يتأخر دقائق — يُطلب الإذن من شاشة الإعدادات.
@@ -29,12 +31,12 @@ object ScheduledCallScheduler {
         )
     }
 
-    /** أقرب وقت قادم للساعة:الدقيقة المحفوظتين (اليوم إن لم يمر، وإلا غداً). */
-    fun nextTriggerMillis(hour: Int, minute: Int): Long {
+    /** أقرب وقت قادم لبداية النافذة (اليوم إن لم تمر، وإلا غداً). */
+    fun nextWindowStartMillis(fromHour: Int, fromMinute: Int): Long {
         val now = Calendar.getInstance()
         val trigger = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, hour)
-            set(Calendar.MINUTE, minute)
+            set(Calendar.HOUR_OF_DAY, fromHour)
+            set(Calendar.MINUTE, fromMinute)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }
@@ -44,11 +46,26 @@ object ScheduledCallScheduler {
         return trigger.timeInMillis
     }
 
+    /**
+     * نهاية النافذة التي تبدأ عند startMs (مللي ثانية).
+     * إن كانت النهاية <= البداية فالنافذة تعبر منتصف الليل.
+     * إن تساوت البداية والنهاية فالنافذة يوم كامل.
+     */
+    fun windowEndMillis(
+        startMs: Long, fromHour: Int, fromMinute: Int, toHour: Int, toMinute: Int
+    ): Long {
+        val startMin = fromHour * 60 + fromMinute
+        val toMin = toHour * 60 + toMinute
+        var durMin = toMin - startMin
+        if (durMin <= 0) durMin += 24 * 60
+        return startMs + durMin * 60_000L
+    }
+
     fun schedule(context: Context) {
         val prefs = CallPrefs(context)
         if (!prefs.schedEnabled) return
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val trigger = nextTriggerMillis(prefs.schedHour, prefs.schedMinute)
+        val trigger = nextWindowStartMillis(prefs.schedFromHour, prefs.schedFromMinute)
         val pi = alarmIntent(context)
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && am.canScheduleExactAlarms()) {
@@ -87,17 +104,33 @@ object ScheduledCallScheduler {
         }
     }
 
-    /** وصف موعد التشغيل القادم للعرض، مثل "اليوم 14:30" أو "غداً 02:00". */
+    /** وصف النافذة القادمة للعرض، مثل "اليوم 14:00 – 16:00" أو "غداً 22:00 – 02:00". */
     fun describeNext(context: Context): String {
         val prefs = CallPrefs(context)
-        val trigger = nextTriggerMillis(prefs.schedHour, prefs.schedMinute)
-        val cal = Calendar.getInstance().apply { timeInMillis = trigger }
+        val start = nextWindowStartMillis(prefs.schedFromHour, prefs.schedFromMinute)
+        val end = windowEndMillis(
+            start, prefs.schedFromHour, prefs.schedFromMinute,
+            prefs.schedToHour, prefs.schedToMinute
+        )
+        val cal = Calendar.getInstance().apply { timeInMillis = start }
         val today = Calendar.getInstance()
         val dayWord = if (cal.get(Calendar.DAY_OF_YEAR) == today.get(Calendar.DAY_OF_YEAR) &&
             cal.get(Calendar.YEAR) == today.get(Calendar.YEAR)
         ) "اليوم" else "غداً"
-        val hh = String.format("%02d", cal.get(Calendar.HOUR_OF_DAY))
-        val mm = String.format("%02d", cal.get(Calendar.MINUTE))
-        return "$dayWord $hh:$mm"
+        val sh = String.format("%02d", cal.get(Calendar.HOUR_OF_DAY))
+        val sm = String.format("%02d", cal.get(Calendar.MINUTE))
+        val endCal = Calendar.getInstance().apply { timeInMillis = end }
+        val eh = String.format("%02d", endCal.get(Calendar.HOUR_OF_DAY))
+        val em = String.format("%02d", endCal.get(Calendar.MINUTE))
+        return "$dayWord $sh:$sm – $eh:$em"
+    }
+
+    /** تنسيق وقت (ساعة:دقيقة) من مللي ثانية. */
+    fun formatTime(millis: Long): String {
+        val cal = Calendar.getInstance().apply { timeInMillis = millis }
+        return String.format(
+            "%02d:%02d",
+            cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE)
+        )
     }
 }

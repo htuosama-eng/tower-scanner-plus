@@ -75,15 +75,47 @@ class CallPrefs(context: Context) {
         get() = prefs.getBoolean(KEY_SCHED_ENABLED, false)
         set(v) { prefs.edit().putBoolean(KEY_SCHED_ENABLED, v).apply() }
 
-    /** ساعة المكالمة المجدولة (0-23). */
+    /** ساعة المكالمة المجدولة (0-23) — وقت واحد في v1.7، يُستخدم كبداية النافذة عند الترحيل. */
     var schedHour: Int
         get() = prefs.getInt(KEY_SCHED_HOUR, 2).coerceIn(0, 23)
         set(v) { prefs.edit().putInt(KEY_SCHED_HOUR, v.coerceIn(0, 23)).apply() }
 
-    /** دقيقة المكالمة المجدولة (0-59). */
+    /** دقيقة المكالمة المجدولة (0-59) — وقت واحد في v1.7، يُستخدم كبداية النافذة عند الترحيل. */
     var schedMinute: Int
         get() = prefs.getInt(KEY_SCHED_MINUTE, 0).coerceIn(0, 59)
         set(v) { prefs.edit().putInt(KEY_SCHED_MINUTE, v.coerceIn(0, 59)).apply() }
+
+    // ---------- نافذة المكالمة المجدولة من–إلى (v1.8) ----------
+
+    /** ساعة بداية نافذة المكالمة المجدولة (0-23). */
+    var schedFromHour: Int
+        get() = prefs.getInt(KEY_SCHED_FROM_HOUR, -1).let { if (it >= 0) it else schedHour }
+        set(v) { prefs.edit().putInt(KEY_SCHED_FROM_HOUR, v.coerceIn(0, 23)).apply() }
+
+    /** دقيقة بداية نافذة المكالمة المجدولة (0-59). */
+    var schedFromMinute: Int
+        get() = prefs.getInt(KEY_SCHED_FROM_MINUTE, -1).let { if (it >= 0) it else schedMinute }
+        set(v) { prefs.edit().putInt(KEY_SCHED_FROM_MINUTE, v.coerceIn(0, 59)).apply() }
+
+    /** ساعة نهاية نافذة المكالمة المجدولة (0-23). */
+    var schedToHour: Int
+        get() {
+            val v = prefs.getInt(KEY_SCHED_TO_HOUR, -1)
+            if (v >= 0) return v
+            // ترحيل من v1.7 (وقت واحد): النافذة ساعة واحدة من ذلك الوقت.
+            return ((schedHour * 60 + schedMinute + 60) / 60) % 24
+        }
+        set(v) { prefs.edit().putInt(KEY_SCHED_TO_HOUR, v.coerceIn(0, 23)).apply() }
+
+    /** دقيقة نهاية نافذة المكالمة المجدولة (0-59). */
+    var schedToMinute: Int
+        get() {
+            val v = prefs.getInt(KEY_SCHED_TO_MINUTE, -1)
+            if (v >= 0) return v
+            // ترحيل من v1.7 (وقت واحد): النافذة ساعة واحدة من ذلك الوقت.
+            return (schedHour * 60 + schedMinute + 60) % 60
+        }
+        set(v) { prefs.edit().putInt(KEY_SCHED_TO_MINUTE, v.coerceIn(0, 59)).apply() }
 
     /** مدة المكالمة المجدولة بعد الرد، بالثواني. */
     var schedDurationSec: Int
@@ -115,6 +147,10 @@ class CallPrefs(context: Context) {
         const val KEY_SCHED_ENABLED = "sched_enabled"
         const val KEY_SCHED_HOUR = "sched_hour"
         const val KEY_SCHED_MINUTE = "sched_minute"
+        const val KEY_SCHED_FROM_HOUR = "sched_from_hour"
+        const val KEY_SCHED_FROM_MINUTE = "sched_from_minute"
+        const val KEY_SCHED_TO_HOUR = "sched_to_hour"
+        const val KEY_SCHED_TO_MINUTE = "sched_to_minute"
         const val KEY_SCHED_DURATION_SEC = "sched_duration_sec"
         const val KEY_SCHED_LAST_RESULT = "sched_last_result"
         const val KEY_LAST_AIRPLANE = "last_airplane_result"

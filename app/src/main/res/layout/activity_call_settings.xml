@@ -204,7 +204,14 @@
             android:textStyle="bold" />
 
         <TextView
-            android:id="@+id/tvSchedTime"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="@string/sched_from"
+            android:textColor="@color/ink" />
+
+        <TextView
+            android:id="@+id/tvSchedFrom"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="02:00"
@@ -213,10 +220,32 @@
             android:textStyle="bold" />
 
         <Button
-            android:id="@+id/btnSchedTime"
+            android:id="@+id/btnSchedFrom"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/sched_pick_time" />
+            android:text="@string/sched_pick_from" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/sched_to"
+            android:textColor="@color/ink" />
+
+        <TextView
+            android:id="@+id/tvSchedTo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="03:00"
+            android:textColor="@color/ink"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/btnSchedTo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/sched_pick_to" />
 
         <TextView
             android:layout_width="match_parent"

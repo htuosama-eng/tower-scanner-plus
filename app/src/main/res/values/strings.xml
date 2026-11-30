@@ -85,9 +85,13 @@
     <string name="need_answer_permission">امنح التطبيق إذن «الرد على المكالمات» من إعدادات التطبيق ← الأذونات (أو فعّل خدمة الوصول) ليتم الرد والفصل تلقائياً.</string>
 
     <string name="sched_title">⏰ مكالمة مجدولة + وضع الطيران</string>
-    <string name="sched_hint">في الوقت المحدد كل يوم، يتصل التطبيق بالرقم المحفوظ — فقط إن كنت على البرج المثبّت — لمدة تحددها أنت، وبعد انتهاء المكالمة يفعّل وضع الطيران تلقائياً. تفعيل وضع الطيران يحتاج خدمة الوصول مفعّلة.</string>
+    <string name="sched_hint">في كل يوم، خلال الفترة من الوقت الأول إلى الثاني، يتصل التطبيق بالرقم المحفوظ عند وجودك على البرج المثبّت، لمدة تحددها أنت، وبعد انتهاء المكالمة يفعّل وضع الطيران تلقائياً. إن لم تكن على البرج المثبّت خلال الفترة كلها يتخطى المكالمة ذلك اليوم. الفترة قد تعبر منتصف الليل (مثلاً 22:00 إلى 02:00). تفعيل وضع الطيران يحتاج خدمة الوصول مفعّلة.</string>
     <string name="sched_enable">تفعيل المكالمة المجدولة</string>
-    <string name="sched_time">وقت المكالمة</string>
+    <string name="sched_time">وقت المكالمة (من – إلى)</string>
+    <string name="sched_from">من</string>
+    <string name="sched_to">إلى</string>
+    <string name="sched_pick_from">اختيار وقت البداية</string>
+    <string name="sched_pick_to">اختيار وقت النهاية</string>
     <string name="sched_pick_time">اختيار الوقت</string>
     <string name="sched_duration">مدة المكالمة المجدولة بعد الرد (ثواني)</string>
     <string name="sched_save">حفظ المكالمة المجدولة</string>
@@ -95,9 +99,9 @@
     <string name="sched_next">المكالمة القادمة</string>
     <string name="sched_no_next">المكالمة المجدولة غير مفعّلة</string>
     <string name="sched_last">آخر تشغيل مجدول</string>
-    <string name="sched_triggered">حان وقت المكالمة المجدولة — جارٍ التحقق من البرج…</string>
+    <string name="sched_waiting_tower">بانتظار البرج المثبّت حتى %1$s — ستتم المكالمة المجدولة عند الوصول إليه</string>
     <string name="sched_calling">المكالمة المجدولة جارية…</string>
-    <string name="sched_skipped_tower">تم تخطي المكالمة المجدولة: لست على البرج المثبّت</string>
+    <string name="sched_skipped_tower">انتهت فترة المكالمة المجدولة دون الوصول إلى البرج المثبّت — تم التخطي</string>
     <string name="sched_no_number_or_tower">المكالمة المجدولة تحتاج رقماً محفوظاً وبرجاً مثبّتاً</string>
     <string name="sched_done_airplane">انتهت المكالمة المجدولة — تم تفعيل وضع الطيران</string>
     <string name="sched_need_accessibility">انتهت المكالمة المجدولة — فعّل خدمة الوصول ليتم تفعيل وضع الطيران تلقائياً</string>

@@ -162,7 +162,11 @@ class MainActivity : AppCompatActivity() {
         rows.clear()
         rows.addAll(sorted)
         adapter.notifyDataSetChanged()
-        updateServingCard(sorted.firstOrNull { it.isServing })
+        // بطاقة البرج المتصل: أولوية لخلية CDMA المتصلة (Base Station Id)،
+        // وإلا أول خلية متصلة.
+        val cardRow = sorted.firstOrNull { it.isServing && it.isCdma }
+            ?: sorted.firstOrNull { it.isServing }
+        updateServingCard(cardRow)
         lastUpdateWall = System.currentTimeMillis()
         val fmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
         findViewById<TextView>(R.id.last_update).text =
