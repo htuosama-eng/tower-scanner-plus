@@ -10,7 +10,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - uses: actions/checkout@v4
       - name: Set up JDK 17
@@ -22,27 +21,24 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
-
       - name: Build debug APK
         run: gradle assembleDebug
-
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: app-debug
           path: app/build/outputs/apk/debug/app-debug.apk
-
       - name: Publish release v1.0
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0
-          name: TowerScanner + اتصال v1.7
+          name: TowerScanner + اتصال v1.8
           body: |
-            TowerScanner + اتصال v1.7
+            TowerScanner + اتصال v1.8
 
-            جديد: مكالمة مجدولة يومية + وضع الطيران.
-            في إعدادات الاتصال حدد وقتا ومدة بالثواني: يتصل التطبيق بالرقم المحفوظ على البرج المثبت في ذلك الوقت، وبعد انتهاء المكالمة يفعل وضع الطيران تلقائيا.
-            تفعيل وضع الطيران يحتاج خدمة الوصول مفعلة.
+            جديد: أولوية Base Station Id (CDMA) في العرض، ونافذة من–إلى للمكالمة المجدولة.
+            - في الشاشة الرئيسية تظهر خلايا CDMA أولا، وبطاقة البرج المتصل تعطي الأولوية لخلية CDMA المتصلة فتعرض Base Station Id.
+            - المكالمة المجدولة أصبحت فترة من وقت إلى وقت: حدد وقت البداية ووقت النهاية، وخلال الفترة يتصل التطبيق بالرقم المحفوظ عند وجودك على البرج المثبت، وبعد انتهاء المكالمة يفعل وضع الطيران تلقائيا. الفترة قد تعبر منتصف الليل.
 
             ملاحظة: كل بناء بمفتاح debug جديد — احذف النسخة القديمة قبل تثبيت هذه.
           files: app/build/outputs/apk/debug/app-debug.apk
